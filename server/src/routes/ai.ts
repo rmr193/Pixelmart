@@ -1,11 +1,82 @@
 import { Router } from "express";
-import OpenAI from "openai";
 import { env } from "../config/env.js";
 import { optionalAuth } from "../middleware/auth.js";
 import { Product } from "../models/Product.js";
 import { sendError, sendSuccess } from "../utils/http.js";
 
 const router = Router();
+
+type GeminiResponse = {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{ text?: string }>;
+    };
+  }>;
+};
+
+function catalogFallback(catalog: Array<Record<string, unknown>>, query: string) {
+  const needle = query.toLowerCase();
+  const fallback = catalog
+    .filter((product) =>
+      `${product.name} ${product.shortDescription} ${product.category} ${
+        Array.isArray(product.tags) ? product.tags.join(" ") : ""
+      }`
+        .toLowerCase()
+        .includes(needle)
+    )
+    .slice(0, 4);
+  return fallback.length ? fallback : catalog.slice(0, 4);
+}
+
+async function recommendWithGemini(query: string, catalog: unknown[]) {
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${env.geminiModel}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": env.geminiApiKey,
+      },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [
+            {
+              text: 'You recommend digital products from a marketplace catalog. Return JSON only: {"ids":["productId"],"reason":"short explanation"}. Pick up to 4 ids that exist in the catalog.',
+            },
+          ],
+        },
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: JSON.stringify({ query, catalog }) }],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.4,
+          responseMimeType: "application/json",
+        },
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Gemini request failed with status ${response.status}.`);
+  }
+
+  const payload = (await response.json()) as GeminiResponse;
+  const raw = payload.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text ?? "")
+    .join("")
+    .trim();
+  if (!raw) {
+    throw new Error("Gemini returned an empty recommendation.");
+  }
+
+  return JSON.parse(raw.replace(/```json|```/g, "").trim()) as {
+    ids?: string[];
+    reason?: string;
+  };
+}
 
 router.post("/recommend", optionalAuth, async (req, res) => {
   const query = String(req.body.query ?? "").trim();
@@ -16,45 +87,17 @@ router.post("/recommend", optionalAuth, async (req, res) => {
     .limit(40)
     .lean();
 
-  if (!env.openaiApiKey) {
-    const fallback = catalog
-      .filter((product) =>
-        `${product.name} ${product.shortDescription} ${product.category} ${product.tags?.join(" ")}`
-          .toLowerCase()
-          .includes(query.toLowerCase())
-      )
-      .slice(0, 4);
+  if (!env.geminiApiKey) {
     return sendSuccess(res, {
       source: "catalog",
       message:
-        "AI key is not configured, so PixelMart matched products from the live catalog.",
-      recommendations: fallback.length ? fallback : catalog.slice(0, 4),
+        "Gemini key is not configured, so PixelMart matched products from the live catalog.",
+      recommendations: catalogFallback(catalog, query),
     });
   }
 
   try {
-    const client = new OpenAI({ apiKey: env.openaiApiKey });
-    const completion = await client.chat.completions.create({
-      model: env.openaiModel,
-      temperature: 0.4,
-      messages: [
-        {
-          role: "system",
-          content:
-            "You recommend digital products from a marketplace catalog. Return JSON only: {\"ids\":[\"productId\"],\"reason\":\"short explanation\"}. Pick up to 4 ids that exist in the catalog.",
-        },
-        {
-          role: "user",
-          content: JSON.stringify({ query, catalog }),
-        },
-      ],
-    });
-
-    const raw = completion.choices[0]?.message?.content ?? "{}";
-    const parsed = JSON.parse(raw.replace(/```json|```/g, "").trim()) as {
-      ids?: string[];
-      reason?: string;
-    };
+    const parsed = await recommendWithGemini(query, catalog);
     const ids = parsed.ids ?? [];
     const recommendations = catalog.filter((product) =>
       ids.includes(String(product._id))

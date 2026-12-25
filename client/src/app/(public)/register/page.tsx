@@ -40,6 +40,16 @@ export default function RegisterPage() {
     router.push("/dashboard/buyer");
   }
 
+  async function google() {
+    const { error } = await authClient.signIn.social({
+      provider: "google",
+      callbackURL: "/dashboard/buyer",
+    });
+    if (error) {
+      toast.error(error.message || "Google login is not configured yet.");
+    }
+  }
+
   return (
     <div className="mx-auto max-w-md px-4 py-16">
       <h1 className="display text-4xl">Register</h1>
@@ -50,6 +60,9 @@ export default function RegisterPage() {
         <input className="h-12 w-full rounded-full border border-line px-4" placeholder="Password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
         <button disabled={loading} className="h-12 w-full rounded-full bg-copper text-white">
           {loading ? "Creating account..." : "Create account"}
+        </button>
+        <button type="button" onClick={google} className="h-12 w-full rounded-full border border-line">
+          Continue with Google
         </button>
       </form>
       <p className="mt-4 text-sm">

@@ -22,13 +22,13 @@ Roles are never accepted from the client. New accounts always receive the buyer 
 
 ## Environment Variables
 
-See `.env.example` for MongoDB, Better Auth, Stripe, Google, and OpenAI keys.
+See `.env.example` for MongoDB, Better Auth, Stripe, Google, and Gemini keys.
 
 ## NPM Packages
 
 - express, cors, helmet, dotenv
 - better-auth, @better-auth/mongo-adapter, mongodb, mongoose
-- jose, stripe, openai, multer
+- jose, stripe, multer
 
 ## Getting Started
 

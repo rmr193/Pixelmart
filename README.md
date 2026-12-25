@@ -25,6 +25,10 @@ npm run dev
 
 The client expects the API at `http://localhost:5050` and the app at `http://localhost:3001` when those ports are free.
 
+Google login uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `server/.env`. In Google Cloud, set the authorized origin to `http://localhost:3001` and the redirect URI to `http://localhost:3001/api/auth/callback/google`.
+
+AI recommendations use `GEMINI_API_KEY` in `server/.env`. Create a key at [Google AI Studio](https://aistudio.google.com/apikey).
+
 ## Demo Accounts
 
 - Admin: `admin@pixelmart.studio` / `Admin123`
