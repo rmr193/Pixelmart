@@ -83,7 +83,9 @@ router.post("/recommend", optionalAuth, async (req, res) => {
   if (!query) return sendError(res, 400, "Describe what you want to find.");
 
   const catalog = await Product.find({ status: "approved" })
-    .select("name shortDescription category tags price rating sellerName fileType")
+    .select(
+      "name shortDescription category tags price discountPrice rating sellerName fileType thumbnail"
+    )
     .limit(40)
     .lean();
 
