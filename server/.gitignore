@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+uploads/private/*
+uploads/public/*
+!uploads/private/.gitkeep
+!uploads/public/.gitkeep
+*.log
